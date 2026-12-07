@@ -1,0 +1,48 @@
+name: Build AU (macOS)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Assets pruefen
+        run: |
+          test -f Source/img/thefreakplugin.png || { echo "Fehlt: Source/img/thefreakplugin.png"; exit 1; }
+          test -f Source/font/papyrus.ttf || { echo "Fehlt: Source/font/papyrus.ttf"; exit 1; }
+
+      - name: JUCE 7.0.10 holen
+        run: git clone --depth 1 --branch 7.0.10 https://github.com/juce-framework/JUCE.git JUCE
+
+      - name: Projucer bauen
+        run: |
+          xcodebuild -project JUCE/extras/Projucer/Builds/MacOSX/Projucer.xcodeproj \
+            -configuration Release -arch arm64 -arch x86_64 ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Xcode-Projekt erzeugen
+        run: |
+          PROJUCER=$(find JUCE/extras/Projucer/Builds/MacOSX/build -name Projucer -type f -path "*Contents/MacOS*" | head -1)
+          "$PROJUCER" --resave thefreak23.jucer
+
+      - name: Audio Unit bauen
+        run: |
+          cd Builds/MacOSX
+          xcodebuild -project "The Freak.xcodeproj" -scheme "The Freak - AU" \
+            -configuration Release CODE_SIGN_IDENTITY="-" CODE_SIGNING_ALLOWED=YES \
+            ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO
+
+      - name: Ad-hoc signieren und packen
+        run: |
+          AU=$(find Builds/MacOSX/build -name "*.component" -maxdepth 4 | head -1)
+          codesign --force --deep -s - "$AU"
+          mkdir out && ditto -c -k --keepParent "$AU" out/TheFreak-AU.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TheFreak-AU
+          path: out/TheFreak-AU.zip
