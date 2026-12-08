@@ -176,7 +176,24 @@ void Thefreak23AudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, j
     gain.setGainDecibels(makeup->get());
     auto block = juce::dsp::AudioBlock<float>(buffer);
     auto context = juce::dsp::ProcessContextReplacing<float>(block);
+
+    // Pegel vor und nach dem Kompressor messen (fuer die Zeigerinstrumente)
+    auto measureRmsDb = [&buffer]()
+    {
+        float rms = 0.0f;
+        const int numSamples = buffer.getNumSamples();
+        if (numSamples > 0)
+            for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+                rms = juce::jmax(rms, buffer.getRMSLevel(ch, 0, numSamples));
+        return juce::Decibels::gainToDecibels(rms, -100.0f);
+    };
+
+    const float inDb = measureRmsDb();
     compressor.process(context);
+    const float postDb = measureRmsDb();
+    inputLevelDb.store(inDb);
+    gainReductionDb.store(juce::jmax(0.0f, inDb - postDb));
+
     gain.process(context);
     if (freakymode->get() == true) {
         verb.process(context);

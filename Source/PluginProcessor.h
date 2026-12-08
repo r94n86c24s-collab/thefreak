@@ -58,6 +58,11 @@ public:
 
     APVTS apvts{ *this, nullptr,
         "Parameters", createParameterLayout() };
+
+    // Messwerte fuer die Zeigerinstrumente (werden im Audio-Thread geschrieben,
+    // vom Editor gelesen)
+    std::atomic<float> inputLevelDb { -100.0f };   // Eingangspegel (RMS, dBFS)
+    std::atomic<float> gainReductionDb { 0.0f };   // Pegelabsenkung durch den Kompressor (dB, >= 0)
 private:
     //==============================================================================
     juce::dsp::Compressor<float> compressor;
